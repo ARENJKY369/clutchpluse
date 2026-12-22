@@ -54,7 +54,54 @@
 ---
 
 ## Wave 2 Review - OS Observer & CS2 GSI
-*To be completed after Wave 2 implementation*
+
+### Pass 1: Static/Syntax/Typing/Contract Audit
+- ✅ All Python imports resolve (lazy pynput loading for headless compatibility)
+- ✅ No anti-cheat-unsafe APIs (passive observation only)
+- ✅ Type annotations on all public functions
+
+### Pass 2: Deterministic Unit & Integration Tests
+- ✅ 30 tests passed, 5 skipped (InputObserver requires X11 on Linux)
+- ✅ MockWindowProvider: set/clear/game matching works
+- ✅ AutoSessionManager FSM: IDLE→ARMING→ACTIVE→PAUSED→FINALIZED verified
+- ✅ Grace period (5s) and idle timeout (60s) tested
+- ✅ Focus loss clears held keys, pauses session
+- ✅ Focus regain resumes session
+- ✅ CS2 GSI payload parsing: map, round, phase, bomb, player, weapons
+- ✅ GSIEventCorrelator: phase changes, round start, bomb events, damage taken
+- ✅ GSIWebhookHandler: valid/invalid JSON, content-type, missing fields
+- ✅ Config generator produces valid gamestate_integration_clutchpulse.cfg
+
+### Pass 3: Adversarial Chaos & Edge Cases
+- ✅ InputObserver bounded queue (max 4096) prevents memory overflow
+- ✅ Lazy pynput import allows headless testing
+- ✅ Force finalize on shutdown
+- ✅ Different game mid-session finalizes old, starts new arming
+- ✅ Duplicate GSI events suppressed (bomb state tracking)
+
+### Pass 4: Headless Linux/WSL2 & Windows Compatibility
+- ✅ All tests pass in headless Linux (InputObserver tests skipped)
+- ✅ WindowsForegroundProvider uses ctypes Win32 API (mocked in tests)
+- ✅ MockWindowProvider enables full test coverage without OS deps
+- ✅ create_window_provider() returns appropriate provider per platform
+
+### Pass 5: End-to-End Session Lifecycle
+- ✅ Complete session: arming → active → paused → resumed → finalized
+- ✅ Session stats computed on finalize (avg/peak stress, tremor, tilt, composure)
+- ✅ Event markers emitted at each state transition
+- ✅ GSI events correlated with biometric timeline
+
+### Issues Found & Fixed
+1. **FIXED**: pynput import at module level broke headless tests - moved to lazy loading in `start()`
+2. **FIXED**: WindowsForegroundProvider test skipped on non-Windows
+3. **FIXED**: GSIEventCorrelator test expectations updated for dual event emission (phase + round)
+4. **FIXED**: Idle timeout check returns event when timeout exceeded (not None)
+5. **FIXED**: InputObserver mouse button mapping uses string comparison for lazy loading
+
+### Remaining Technical Debt
+- datetime.utcnow() deprecation warnings in storage.py
+- InputObserver tests skipped on Linux (need X11 or xvfb for full coverage)
+- GSI clutch detection placeholder (needs allplayers data from real GSI payload)
 
 ---
 
