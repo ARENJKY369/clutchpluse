@@ -1,0 +1,2 @@
+[console_scripts]
+clutchpulse = clutchpulse.cli:main
