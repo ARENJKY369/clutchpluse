@@ -24,6 +24,23 @@ from .telemetry import (
     WelfordState,
 )
 from .storage import Storage, SessionDetail, SessionSummary
+from .os_hooks import (
+    AutoSessionManager,
+    InputObserver,
+    MockWindowProvider,
+    SessionState,
+    WindowsForegroundProvider,
+    create_input_observer,
+    create_window_provider,
+)
+from .cs2_gsi import (
+    GSIEventCorrelator,
+    GSIState,
+    GSIWebhookHandler,
+    generate_cs2_gsi_cfg,
+    parse_gsi_payload,
+    save_cs2_gsi_cfg,
+)
 
 __version__ = "0.1.0"
 
@@ -53,4 +70,19 @@ __all__ = [
     "Storage",
     "SessionDetail",
     "SessionSummary",
+    # OS Hooks
+    "AutoSessionManager",
+    "InputObserver",
+    "MockWindowProvider",
+    "SessionState",
+    "WindowsForegroundProvider",
+    "create_input_observer",
+    "create_window_provider",
+    # CS2 GSI
+    "GSIEventCorrelator",
+    "GSIState",
+    "GSIWebhookHandler",
+    "generate_cs2_gsi_cfg",
+    "parse_gsi_payload",
+    "save_cs2_gsi_cfg",
 ]
