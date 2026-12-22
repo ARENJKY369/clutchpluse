@@ -4,12 +4,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
-import json
 import sys
 from pathlib import Path
 
-from .config import GameProfile
 from .server import run_server
 from .storage import Storage
 
@@ -159,17 +156,16 @@ def main() -> int:
 
     if args.command == "start":
         return asyncio.run(cmd_start(args))
-    elif args.command == "status":
+    if args.command == "status":
         return cmd_status(args)
-    elif args.command == "sessions":
+    if args.command == "sessions":
         return cmd_sessions(args)
-    elif args.command == "export":
+    if args.command == "export":
         return cmd_export(args)
-    elif args.command == "cs2-config":
+    if args.command == "cs2-config":
         return cmd_cs2_config(args)
-    else:
-        parser.print_help()
-        return 1
+    parser.print_help()
+    return 1
 
 
 if __name__ == "__main__":

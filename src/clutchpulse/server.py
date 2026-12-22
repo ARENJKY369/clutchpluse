@@ -1,4 +1,6 @@
-"""ClutchPulse Server - Async HTTP + WebSocket + pure Python SVG QR generator."""
+"""
+ClutchPulse Server - Async HTTP + WebSocket + pure Python SVG QR generator.
+"""
 
 from __future__ import annotations
 
@@ -28,7 +30,7 @@ from .telemetry import (
 )
 
 # ------------------------------------------------------------------
-# Pure Python QR Code Generator (Byte Mode, Version 1-L)
+# Pure Python QR Code Generator (Byte Mode, Version 1-L and 2-L)
 # ------------------------------------------------------------------
 
 # QR Code constants
@@ -51,7 +53,6 @@ def _qr_gf256_mul(a: int, b: int) -> int:
 def _qr_reed_solomon_encode(data: list[int], ecc_bytes: int) -> list[int]:
     """Encode data with Reed-Solomon error correction (simplified)."""
     # Generator polynomial for GF(256) with primitive 0x11d
-    # For simplicity, use a precomputed approach for V1-L (7 EC bytes)
     gen = [1]
     for i in range(ecc_bytes):
         new_gen = [0] * (len(gen) + 1)
@@ -75,8 +76,17 @@ def generate_qr_svg(data: str, version: int = 1, ec_level: str = "L", box_size: 
 
     Pure Python implementation, zero dependencies.
     Uses Version 1-L (21x21 modules, max 19 bytes) which covers most URLs.
+    For longer URLs, uses Version 2-L (25x25 modules, max 34 bytes).
     """
-    # Truncate data to max 19 bytes for Version 1-L
+    data_bytes = data.encode("utf-8")
+    
+    # Determine minimum version needed
+    # Version 1-L: 19 bytes, Version 2-L: 34 bytes, Version 3-L: 55 bytes
+    if len(data_bytes) <= 19:
+        return _generate_qr_v1_l_svg(data[:19], box_size, border)
+    if len(data_bytes) <= 34:
+        return _generate_qr_v2_l_svg(data[:34], box_size, border)
+    # Fallback to V1-L with truncation for very long URLs
     return _generate_qr_v1_l_svg(data[:19], box_size, border)
 
 
@@ -162,6 +172,128 @@ def _generate_qr_v1_l_svg(data: str, box_size: int = 4, border: int = 4) -> str:
         if x == 6:
             x -= 1
         for y in range(20, -1, -1) if direction == -1 else range(21):
+            if matrix[y][x] == -1 and bit_idx < len(final_bits):
+                matrix[y][x] = final_bits[bit_idx]
+                bit_idx += 1
+            if x > 0 and matrix[y][x - 1] == -1 and bit_idx < len(final_bits):
+                matrix[y][x - 1] = final_bits[bit_idx]
+                bit_idx += 1
+        direction *= -1
+        x -= 2
+
+    # Apply mask pattern 0 (default)
+    for y in range(size):
+        for x in range(size):
+            if matrix[y][x] >= 0:
+                # Mask 0: (y + x) % 2 == 0
+                if (y + x) % 2 == 0:
+                    matrix[y][x] ^= 1
+
+    # Build SVG
+    svg_size = (size + 2 * border) * box_size
+    svg_parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_size}" height="{svg_size}" viewBox="0 0 {svg_size} {svg_size}">',
+        f'<rect width="{svg_size}" height="{svg_size}" fill="white"/>',
+    ]
+
+    for y in range(size):
+        for x in range(size):
+            if matrix[y][x] == 1:
+                px = (x + border) * box_size
+                py = (y + border) * box_size
+                svg_parts.append(f'<rect x="{px}" y="{py}" width="{box_size}" height="{box_size}" fill="black"/>')
+
+    svg_parts.append("</svg>")
+    return "".join(svg_parts)
+
+
+def _generate_qr_v2_l_svg(data: str, box_size: int = 4, border: int = 4) -> str:
+    """Generate Version 2-L QR code SVG (max 34 bytes)."""
+    data_bytes = data.encode("utf-8")[:34]
+
+    # Build bit stream: mode(4) + count(8) + data + terminator(4) + pad
+    bits = []
+    bits.extend([0, 1, 0, 0])  # Byte mode
+    count = len(data_bytes)
+    for i in range(7, -1, -1):
+        bits.append((count >> i) & 1)
+    for byte in data_bytes:
+        for i in range(7, -1, -1):
+            bits.append((byte >> i) & 1)
+    # Terminator
+    bits.extend([0, 0, 0, 0])
+
+    # Pad to 272 bits (34 bytes * 8)
+    while len(bits) < 272:
+        bits.append(0)
+
+    # Add pad bytes (0xEC, 0x11 alternating)
+    pad_bytes = [0xEC, 0x11]
+    pad_idx = 0
+    while len(bits) < 272:
+        byte = pad_bytes[pad_idx % 2]
+        for i in range(7, -1, -1):
+            bits.append((byte >> i) & 1)
+        pad_idx += 1
+
+    # Convert to codewords
+    data_codewords = [int("".join(str(b) for b in bits[i:i+8]), 2) for i in range(0, 272, 8)]
+
+    # Reed-Solomon encoding (10 EC bytes for V2-L)
+    ec_codewords = _qr_reed_solomon_encode(data_codewords, 10)
+    all_codewords = data_codewords + ec_codewords
+
+    # Convert to bits
+    final_bits = []
+    for cw in all_codewords:
+        for i in range(7, -1, -1):
+            final_bits.append((cw >> i) & 1)
+
+    # Place in 25x25 matrix (Version 2)
+    size = 25
+    matrix = [[-1] * size for _ in range(size)]
+
+    # Function patterns (reserved areas)
+    def reserve(y: int, x: int):
+        if 0 <= y < size and 0 <= x < size:
+            matrix[y][x] = -2
+
+    # Finder patterns
+    for fy, fx in [(0, 0), (0, 18), (18, 0)]:
+        for dy in range(7):
+            for dx in range(7):
+                reserve(fy + dy, fx + dx)
+
+    # Separators
+    for i in range(8):
+        reserve(i, 7)
+        reserve(7, i)
+        reserve(i, 17)
+        reserve(7, 17)
+        reserve(17, i)
+        reserve(18, i)
+
+    # Timing patterns
+    for i in range(8, 17):
+        reserve(6, i)
+        reserve(i, 6)
+
+    # Alignment pattern (Version 2 has one at 18,18)
+    for dy in range(5):
+        for dx in range(5):
+            reserve(18 + dy - 2, 18 + dx - 2)
+
+    # Dark module
+    reserve(20, 8)
+
+    # Data placement (zigzag from bottom right)
+    bit_idx = 0
+    direction = -1  # Up
+    x = 24
+    while x > 0:
+        if x == 6:
+            x -= 1
+        for y in range(24, -1, -1) if direction == -1 else range(25):
             if matrix[y][x] == -1 and bit_idx < len(final_bits):
                 matrix[y][x] = final_bits[bit_idx]
                 bit_idx += 1
@@ -414,8 +546,9 @@ async def create_server(
     app.router.add_post("/api/games", handle_add_game)
     app.router.add_post("/gsi/cs2", handle_gsi_cs2)
     app.router.add_get("/ws/live", handle_websocket)
-    # Static files - only add if directory exists
-    web_dir = Path.cwd() / "web"
+    # Static files - use project root (where pyproject.toml is)
+    project_root = Path(__file__).resolve().parent.parent.parent
+    web_dir = project_root / "web"
     if web_dir.exists() and any(web_dir.iterdir()):
         app.router.add_static("/web", web_dir)
 
@@ -435,7 +568,6 @@ async def on_startup(app: web.Application) -> None:
     # Only start input observer in non-demo mode (demo generates its own events)
     if not app.get("demo_mode"):
         state.input_observer.start()
-
     # Start background tasks
     asyncio.create_task(telemetry_broadcaster(app))
     asyncio.create_task(session_ticker(app))
@@ -463,7 +595,6 @@ async def on_cleanup(app: web.Application) -> None:
     # Only stop input observer if it was started
     if not app.get("demo_mode"):
         state.input_observer.stop()
-
     if state.demo_simulator:
         await state.demo_simulator.stop()
 
@@ -565,8 +696,8 @@ async def session_ticker(app: web.Application) -> None:
 
 async def handle_index(request: Request) -> Response:
     """Serve the desktop Clutch Autopsy dashboard."""
-    web_dir = Path.cwd() / "web"
-    index_path = web_dir / "index.html"
+    project_root = Path(__file__).resolve().parent.parent.parent
+    index_path = project_root / "web" / "index.html"
     if index_path.exists():
         return web.FileResponse(index_path)
     return web.Response(text="Dashboard not found", status=404)
@@ -574,8 +705,8 @@ async def handle_index(request: Request) -> Response:
 
 async def handle_hud(request: Request) -> Response:
     """Serve the mobile/second-screen live radar HUD."""
-    web_dir = Path.cwd() / "web"
-    hud_path = web_dir / "hud.html"
+    project_root = Path(__file__).resolve().parent.parent.parent
+    hud_path = project_root / "web" / "hud.html"
     if hud_path.exists():
         return web.FileResponse(hud_path)
     return web.Response(text="HUD not found", status=404)
