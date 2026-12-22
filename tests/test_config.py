@@ -1,6 +1,5 @@
 """Tests for config module."""
 
-import pytest
 
 from clutchpulse.config import (
     DEFAULT_GAME_PROFILES,

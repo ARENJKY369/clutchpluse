@@ -16,7 +16,6 @@ from clutchpulse.cli import (
     main,
 )
 from clutchpulse.storage import Storage
-from clutchpulse.cs2_gsi import generate_cs2_gsi_cfg
 
 
 class TestCLIParser:
@@ -252,7 +251,7 @@ class TestMainEntryPoint:
                     result = main()
                 except SystemExit as e:
                     result = e.code
-            error_output = sys.stderr.getvalue()
+            sys.stderr.getvalue()
         finally:
             sys.stderr = old_stderr
 

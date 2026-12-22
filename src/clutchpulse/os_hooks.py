@@ -10,12 +10,12 @@ import time
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
-from typing import Final, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from pynput import keyboard, mouse
+    pass
 
-from .config import GameProfile, TelemetryConfig, match_game_profile
+from .config import GameProfile, match_game_profile
 from .telemetry import (
     BiometricEngine,
     EventMarker,
@@ -27,7 +27,6 @@ from .telemetry import (
     RawMouseEvent,
 )
 
-
 # ------------------------------------------------------------------
 # Window Provider Protocol
 # ------------------------------------------------------------------
@@ -37,7 +36,7 @@ class WindowProvider(ABC):
     """Abstract provider for foreground window detection."""
 
     @abstractmethod
-    def get_foreground_info(self) -> tuple[Optional[str], Optional[str]]:
+    def get_foreground_info(self) -> tuple[str | None, str | None]:
         """Return (process_name, window_title) or (None, None) on failure."""
         ...
 
@@ -51,8 +50,8 @@ class MockWindowProvider(WindowProvider):
     """Mock provider for headless testing."""
 
     def __init__(self) -> None:
-        self._process_name: Optional[str] = None
-        self._window_title: Optional[str] = None
+        self._process_name: str | None = None
+        self._window_title: str | None = None
 
     def set_game(self, process_name: str, window_title: str) -> None:
         self._process_name = process_name
@@ -62,7 +61,7 @@ class MockWindowProvider(WindowProvider):
         self._process_name = None
         self._window_title = None
 
-    def get_foreground_info(self) -> tuple[Optional[str], Optional[str]]:
+    def get_foreground_info(self) -> tuple[str | None, str | None]:
         return (self._process_name, self._window_title)
 
     def is_game_focused(self, profile: GameProfile) -> bool:
@@ -82,7 +81,7 @@ class WindowsForegroundProvider(WindowProvider):
         # Constants
         self._MAX_PATH: Final[int] = 260
 
-    def get_foreground_info(self) -> tuple[Optional[str], Optional[str]]:
+    def get_foreground_info(self) -> tuple[str | None, str | None]:
         try:
             hwnd = self._user32.GetForegroundWindow()
             if not hwnd:
@@ -160,8 +159,8 @@ class InputObserver:
     ) -> None:
         self._queue: deque[InputEvent] = deque(maxlen=max_events)
         self._lock = threading.Lock()
-        self._mouse_listener: Optional[object] = None
-        self._keyboard_listener: Optional[object] = None
+        self._mouse_listener: object | None = None
+        self._keyboard_listener: object | None = None
         self._running = False
 
         # Callbacks for direct engine feeding (bypass queue for lower latency)
@@ -324,8 +323,8 @@ class SessionContext:
     """Current session tracking context."""
 
     state: str = SessionState.IDLE
-    game_profile: Optional[GameProfile] = None
-    session_id: Optional[int] = None
+    game_profile: GameProfile | None = None
+    session_id: int | None = None
     armed_at: float = 0.0
     last_focus_ms: float = 0.0
     grace_period_ms: float = 5000.0
@@ -357,9 +356,9 @@ class AutoSessionManager:
             idle_timeout_ms=idle_timeout_ms,
         )
         self._lock = threading.Lock()
-        self._last_known_game: Optional[GameProfile] = None
+        self._last_known_game: GameProfile | None = None
 
-    def tick(self, now_ms: float) -> Optional[EventMarker]:
+    def tick(self, now_ms: float) -> EventMarker | None:
         """
         Called periodically (e.g., 10 Hz) to update session state.
         Returns an event marker if state changed significantly.
@@ -367,7 +366,7 @@ class AutoSessionManager:
         with self._lock:
             return self._tick_internal(now_ms)
 
-    def _tick_internal(self, now_ms: float) -> Optional[EventMarker]:
+    def _tick_internal(self, now_ms: float) -> EventMarker | None:
         process_name, window_title = self._window_provider.get_foreground_info()
         current_game = match_game_profile(process_name, window_title)
 
@@ -375,7 +374,7 @@ class AutoSessionManager:
         if current_game is None:
             if self._ctx.state in (SessionState.ACTIVE, SessionState.PAUSED_ALT_TAB):
                 return self._handle_focus_lost(now_ms)
-            elif self._ctx.state == SessionState.ARMING:
+            if self._ctx.state == SessionState.ARMING:
                 self._ctx.state = SessionState.IDLE
                 self._ctx.game_profile = None
                 self._ctx.armed_at = 0.0
@@ -384,11 +383,11 @@ class AutoSessionManager:
         # Game focused
         if self._ctx.state == SessionState.IDLE:
             return self._start_arming(current_game, now_ms)
-        elif self._ctx.state == SessionState.ARMING:
+        if self._ctx.state == SessionState.ARMING:
             return self._check_arming(current_game, now_ms)
-        elif self._ctx.state == SessionState.PAUSED_ALT_TAB:
+        if self._ctx.state == SessionState.PAUSED_ALT_TAB:
             return self._handle_focus_regained(current_game, now_ms)
-        elif self._ctx.state == SessionState.ACTIVE:
+        if self._ctx.state == SessionState.ACTIVE:
             if current_game != self._ctx.game_profile:
                 # Switched games mid-session - finalize old, start new
                 self._finalize_session(now_ms)
@@ -398,7 +397,7 @@ class AutoSessionManager:
 
         return None
 
-    def _start_arming(self, game: GameProfile, now_ms: float) -> Optional[EventMarker]:
+    def _start_arming(self, game: GameProfile, now_ms: float) -> EventMarker | None:
         self._ctx.state = SessionState.ARMING
         self._ctx.game_profile = game
         self._ctx.armed_at = now_ms
@@ -412,7 +411,7 @@ class AutoSessionManager:
             metadata={"game": game.name, "phase": "arming"},
         )
 
-    def _check_arming(self, game: GameProfile, now_ms: float) -> Optional[EventMarker]:
+    def _check_arming(self, game: GameProfile, now_ms: float) -> EventMarker | None:
         if game != self._ctx.game_profile:
             # Different game - restart arming
             return self._start_arming(game, now_ms)
@@ -432,7 +431,7 @@ class AutoSessionManager:
             )
         return None
 
-    def _handle_focus_lost(self, now_ms: float) -> Optional[EventMarker]:
+    def _handle_focus_lost(self, now_ms: float) -> EventMarker | None:
         if self._ctx.state == SessionState.ACTIVE:
             self._ctx.state = SessionState.PAUSED_ALT_TAB
             self._engine.clear_held_keys()
@@ -445,13 +444,13 @@ class AutoSessionManager:
                 label="Session Paused (Alt-Tab)",
                 metadata={"phase": "paused", "session_id": self._ctx.session_id},
             )
-        elif self._ctx.state == SessionState.ARMING:
+        if self._ctx.state == SessionState.ARMING:
             self._ctx.state = SessionState.IDLE
             self._ctx.game_profile = None
             self._ctx.armed_at = 0.0
         return None
 
-    def _handle_focus_regained(self, game: GameProfile, now_ms: float) -> Optional[EventMarker]:
+    def _handle_focus_regained(self, game: GameProfile, now_ms: float) -> EventMarker | None:
         if game == self._ctx.game_profile:
             self._ctx.state = SessionState.ACTIVE
             self._ctx.last_focus_ms = now_ms
@@ -464,12 +463,11 @@ class AutoSessionManager:
                 label="Session Resumed",
                 metadata={"phase": "active", "session_id": self._ctx.session_id},
             )
-        else:
-            # Different game - finalize old, start new arming
-            self._finalize_session(now_ms)
-            return self._start_arming(game, now_ms)
+        # Different game - finalize old, start new arming
+        self._finalize_session(now_ms)
+        return self._start_arming(game, now_ms)
 
-    def _finalize_session(self, now_ms: float) -> Optional[EventMarker]:
+    def _finalize_session(self, now_ms: float) -> EventMarker | None:
         if self._ctx.session_id and self._ctx.state in (
             SessionState.ACTIVE,
             SessionState.PAUSED_ALT_TAB,
@@ -519,7 +517,7 @@ class AutoSessionManager:
         self._ctx.game_profile = None
         return None
 
-    def check_idle_timeout(self, now_ms: float) -> Optional[EventMarker]:
+    def check_idle_timeout(self, now_ms: float) -> EventMarker | None:
         """Check if paused session has exceeded idle timeout."""
         with self._lock:
             if self._ctx.state == SessionState.PAUSED_ALT_TAB:
@@ -527,7 +525,7 @@ class AutoSessionManager:
                     return self._finalize_session(now_ms)
         return None
 
-    def force_finalize(self, now_ms: float) -> Optional[EventMarker]:
+    def force_finalize(self, now_ms: float) -> EventMarker | None:
         """Force finalize current session (e.g., on shutdown)."""
         with self._lock:
             return self._finalize_session(now_ms)
@@ -537,11 +535,11 @@ class AutoSessionManager:
         return self._ctx.state == SessionState.ACTIVE
 
     @property
-    def current_game(self) -> Optional[GameProfile]:
+    def current_game(self) -> GameProfile | None:
         return self._ctx.game_profile
 
     @property
-    def session_id(self) -> Optional[int]:
+    def session_id(self) -> int | None:
         return self._ctx.session_id
 
     @property

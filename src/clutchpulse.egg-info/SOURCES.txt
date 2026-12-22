@@ -1,6 +1,10 @@
 pyproject.toml
 src/clutchpulse/__init__.py
+src/clutchpulse/cli.py
 src/clutchpulse/config.py
+src/clutchpulse/cs2_gsi.py
+src/clutchpulse/os_hooks.py
+src/clutchpulse/server.py
 src/clutchpulse/storage.py
 src/clutchpulse/telemetry.py
 src/clutchpulse.egg-info/PKG-INFO
@@ -9,6 +13,10 @@ src/clutchpulse.egg-info/dependency_links.txt
 src/clutchpulse.egg-info/entry_points.txt
 src/clutchpulse.egg-info/requires.txt
 src/clutchpulse.egg-info/top_level.txt
+tests/test_cli.py
 tests/test_config.py
+tests/test_cs2_gsi.py
+tests/test_os_hooks.py
+tests/test_server.py
 tests/test_storage.py
 tests/test_telemetry.py

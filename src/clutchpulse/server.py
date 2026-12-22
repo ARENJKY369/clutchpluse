@@ -3,24 +3,29 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
-import math
-import os
 import socket
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 from aiohttp import web
 from aiohttp.web import Request, Response, WebSocketResponse
 
-from .config import SERVER, STORAGE, GameProfile, TelemetryConfig, match_game_profile
-from .cs2_gsi import GSIWebhookHandler, parse_gsi_payload
+from .config import SERVER, TELEMETRY, GameProfile, TelemetryConfig
+from .cs2_gsi import GSIWebhookHandler
 from .os_hooks import AutoSessionManager, create_input_observer, create_window_provider
 from .storage import Storage
-from .telemetry import BiometricEngine, EventMarker, EventType
-
+from .telemetry import (
+    BiometricEngine,
+    KeyCode,
+    MouseButton,
+    RawClickEvent,
+    RawKeyEvent,
+    RawMouseEvent,
+)
 
 # ------------------------------------------------------------------
 # Pure Python QR Code Generator (Byte Mode, Version 1-L)
@@ -214,8 +219,8 @@ class DemoSimulator:
         self._config = config
         self._demo_config = demo_config
         self._running = False
-        self._task: Optional[asyncio.Task] = None
-        self._session_id: Optional[int] = None
+        self._task: asyncio.Task | None = None
+        self._session_id: int | None = None
         self._start_time: float = 0
 
     async def start(self) -> None:
@@ -234,10 +239,8 @@ class DemoSimulator:
         self._running = False
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
 
         # Finalize session
         if self._session_id:
@@ -289,20 +292,25 @@ class DemoSimulator:
                     dx += random.randint(-15, 15)  # Extra jitter
                     dy += random.randint(-15, 15)
                 self._engine.process_mouse_move(
-                    type("Event", (), {"timestamp_ms": now_ms, "dx": dx, "dy": dy, "x": 960 + dx, "y": 540 + dy})()
+                    RawMouseEvent(now_ms, dx, dy, 960 + dx, 540 + dy)
                 )
 
             # Generate key presses
             if random.random() < 0.1:
-                key = random.choice(["w", "a", "s", "d", "space", "shift", "ctrl"])
+                key_str = random.choice(["w", "a", "s", "d", "space", "shift", "ctrl"])
+                key_map = {
+                    "w": KeyCode.W, "a": KeyCode.A, "s": KeyCode.S, "d": KeyCode.D,
+                    "space": KeyCode.SPACE, "shift": KeyCode.SHIFT, "ctrl": KeyCode.CTRL
+                }
+                key = key_map[key_str]
                 self._engine.process_key(
-                    type("Event", (), {"timestamp_ms": now_ms, "key": type("K", (), {"value": key, "is_movement": True})(), "pressed": True, "is_repeat": False})()
+                    RawKeyEvent(now_ms, key, True, False)
                 )
 
             # Generate clicks
             if random.random() < 0.05:
                 self._engine.process_click(
-                    type("Event", (), {"timestamp_ms": now_ms, "button": type("B", (), {"value": 1})(), "pressed": True, "x": 960, "y": 540})()
+                    RawClickEvent(now_ms, MouseButton.LEFT, True, 960, 540)
                 )
 
             # Compute frame
@@ -347,7 +355,7 @@ class ServerState:
     input_observer: Any
     gsi_handler: GSIWebhookHandler
     ws_clients: set = field(default_factory=set)
-    demo_simulator: Optional[DemoSimulator] = None
+    demo_simulator: DemoSimulator | None = None
     start_time: float = field(default_factory=time.monotonic)
     lan_ip: str = "127.0.0.1"
 
@@ -407,7 +415,7 @@ async def create_server(
     app.router.add_post("/gsi/cs2", handle_gsi_cs2)
     app.router.add_get("/ws/live", handle_websocket)
     # Static files - only add if directory exists
-    web_dir = Path(__file__).parent.parent / "web"
+    web_dir = Path.cwd() / "web"
     if web_dir.exists() and any(web_dir.iterdir()):
         app.router.add_static("/web", web_dir)
 
@@ -423,7 +431,10 @@ async def create_server(
 
 async def on_startup(app: web.Application) -> None:
     state: ServerState = app["state"]
-    state.input_observer.start()
+    
+    # Only start input observer in non-demo mode (demo generates its own events)
+    if not app.get("demo_mode"):
+        state.input_observer.start()
 
     # Start background tasks
     asyncio.create_task(telemetry_broadcaster(app))
@@ -448,7 +459,10 @@ async def on_startup(app: web.Application) -> None:
 
 async def on_cleanup(app: web.Application) -> None:
     state: ServerState = app["state"]
-    state.input_observer.stop()
+    
+    # Only stop input observer if it was started
+    if not app.get("demo_mode"):
+        state.input_observer.stop()
 
     if state.demo_simulator:
         await state.demo_simulator.stop()
@@ -461,7 +475,7 @@ async def on_cleanup(app: web.Application) -> None:
 async def telemetry_broadcaster(app: web.Application) -> None:
     """Broadcast telemetry frames to all WebSocket clients at 10 Hz."""
     state: ServerState = app["state"]
-    interval = 1.0 / SERVER.live_frame_rate_hz
+    interval = 1.0 / TELEMETRY.live_frame_rate_hz
 
     while True:
         await asyncio.sleep(interval)
@@ -530,7 +544,6 @@ async def telemetry_broadcaster(app: web.Application) -> None:
 async def session_ticker(app: web.Application) -> None:
     """Periodic session state updates at 1 Hz."""
     state: ServerState = app["state"]
-    last_persist = 0.0
 
     while True:
         await asyncio.sleep(1.0)
@@ -538,7 +551,7 @@ async def session_ticker(app: web.Application) -> None:
         if not state.session_mgr.is_active:
             continue
 
-        now_ms = (time.monotonic() - state.start_time) * 1000
+        (time.monotonic() - state.start_time) * 1000
 
         # Persist telemetry samples
         # (In a real implementation, we'd buffer frames and persist here)
@@ -552,7 +565,7 @@ async def session_ticker(app: web.Application) -> None:
 
 async def handle_index(request: Request) -> Response:
     """Serve the desktop Clutch Autopsy dashboard."""
-    web_dir = Path(__file__).parent.parent / "web"
+    web_dir = Path.cwd() / "web"
     index_path = web_dir / "index.html"
     if index_path.exists():
         return web.FileResponse(index_path)
@@ -561,7 +574,7 @@ async def handle_index(request: Request) -> Response:
 
 async def handle_hud(request: Request) -> Response:
     """Serve the mobile/second-screen live radar HUD."""
-    web_dir = Path(__file__).parent.parent / "web"
+    web_dir = Path.cwd() / "web"
     hud_path = web_dir / "hud.html"
     if hud_path.exists():
         return web.FileResponse(hud_path)
@@ -738,10 +751,8 @@ async def run_server(
     site = web.TCPSite(runner, host, port)
     await site.start()
 
-    print(f"ClutchPulse server running on http://{host}:{port}")
     if lan_mode:
-        print(f"Mobile HUD: http://{state.lan_ip}:{port}/hud")
-    print("Press Ctrl+C to stop")
+        pass
 
     try:
         await asyncio.Event().wait()

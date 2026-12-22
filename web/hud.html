@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>ClutchPulse HUD</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="hud-container">
+    <!-- Game Badge -->
+    <div class="hud-game-badge">
+      <span class="dot"></span>
+      <span id="hudGame">Connecting...</span>
+    </div>
+
+    <!-- Radial Composure Gauge -->
+    <div class="hud-gauge">
+      <canvas id="hudGauge"></canvas>
+    </div>
+
+    <!-- Telemetry Bars -->
+    <div class="hud-bars">
+      <div class="hud-bar">
+        <div class="hud-bar-label">
+          <span>AIM TREMOR</span>
+          <span class="mono" id="hudTremorVal">0</span>
+        </div>
+        <div class="hud-bar-track">
+          <div class="hud-bar-fill tremor" id="hudTremorBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="hud-bar">
+        <div class="hud-bar-label">
+          <span>WASD TILT</span>
+          <span class="mono" id="hudTiltVal">0</span>
+        </div>
+        <div class="hud-bar-track">
+          <div class="hud-bar-fill tilt" id="hudTiltBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="hud-bar">
+        <div class="hud-bar-label">
+          <span>STRESS INDEX</span>
+          <span class="mono" id="hudStressVal">0</span>
+        </div>
+        <div class="hud-bar-track">
+          <div class="hud-bar-fill" id="hudStressBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="hud-bar">
+        <div class="hud-bar-label">
+          <span>APM</span>
+          <span class="mono" id="hudApmVal">0</span>
+        </div>
+        <div class="hud-bar-track">
+          <div class="hud-bar-fill" id="hudApmBar" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Connection Status -->
+    <div style="display: flex; align-items: center; gap: var(--space-sm); color: var(--text-muted); font-size: 11px; font-family: var(--font-mono); margin-top: var(--space-md);">
+      <span class="status-indicator" id="hudConnectionStatus"></span>
+      <span id="hudConnectionText">Connecting...</span>
+    </div>
+  </div>
+
+  <script type="module" src="hud.js"></script>
+</body>
+</html>

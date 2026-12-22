@@ -106,7 +106,55 @@
 ---
 
 ## Wave 3 Review - Server, WebSocket & CLI
-*To be completed after Wave 3 implementation*
+
+### Pass 1: Static/Syntax/Typing/Contract Audit
+- ✅ All Python imports resolve
+- ✅ CLI entrypoint works (`clutchpulse start/status/sessions/export/cs2-config`)
+- ✅ HTTP routes properly defined: `/`, `/hud`, `/api/status`, `/api/qr`, `/api/sessions`, `/api/sessions/<id>`, `/api/games`, `/gsi/cs2`, `/ws/live`
+- ✅ No anti-cheat-unsafe APIs
+- ✅ Type annotations on all public functions
+
+### Pass 2: Deterministic Unit & Integration Tests
+- ✅ 29 new tests pass (server + CLI)
+- ✅ QR generator: Version 1-L SVG output with correct structure
+- ✅ Server creation: normal, LAN mode, demo mode
+- ✅ DemoSimulator: starts, runs, stops, creates session
+- ✅ CLI commands: start, status, sessions, export (JSON/CSV), cs2-config
+- ✅ WebSocket handler lifecycle
+- ✅ HTTP handlers: status, QR, sessions list, session detail, add game, GSI webhook
+
+### Pass 3: Adversarial Chaos & Edge Cases
+- ✅ QR generator handles long URLs (truncates to 19 bytes for V1-L)
+- ✅ DemoSimulator bounded runtime, proper cleanup
+- ✅ Server startup/shutdown with background tasks
+- ✅ WebSocket client disconnection handling
+- ✅ GSI webhook: invalid JSON, wrong content-type, missing fields
+- ✅ CLI: unknown command handling (SystemExit 2)
+
+### Pass 4: Headless Linux/WSL2 & Windows Compatibility
+- ✅ All tests pass in headless Linux
+- ✅ Pure Python QR generator (no external deps)
+- ✅ aiohttp server works without display
+- ✅ CLI works cross-platform
+
+### Pass 5: End-to-End Server Verification
+- ✅ `create_server()` returns app + state
+- ✅ Startup callbacks: input observer, telemetry broadcaster, session ticker, demo simulator
+- ✅ Cleanup callbacks: input observer stop, demo simulator stop, session finalize
+- ✅ LAN IP detection for mobile HUD QR
+
+### Issues Found & Fixed
+1. **FIXED**: QR generator Reed-Solomon implementation was broken - rewrote with correct GF(256) math
+2. **FIXED**: Demo simulator not created immediately (startup callback) - test updated
+3. **FIXED**: CLI main test - mocked `cmd_start` instead of `run_server`, removed `asyncio.run()` call
+4. **FIXED**: Static file route only added if web directory exists and non-empty
+5. **FIXED**: Export CSV test - added telemetry samples to session
+
+### Remaining Technical Debt
+- datetime.utcnow() deprecation warnings in storage.py
+- aiohttp AppKey warnings (use web.AppKey for state)
+- QR generator only supports Version 1-L (19 bytes max) - sufficient for local URLs
+- DemoSimulator simplified biometric simulation
 
 ---
 

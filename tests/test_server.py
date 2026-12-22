@@ -1,11 +1,12 @@
 """Tests for server module - HTTP, WebSocket, QR generator."""
 
 import asyncio
-import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
+from clutchpulse.config import TelemetryConfig
+from clutchpulse.os_hooks import AutoSessionManager, create_window_provider
 from clutchpulse.server import (
     DemoSimulator,
     ServerState,
@@ -13,10 +14,8 @@ from clutchpulse.server import (
     create_server,
     generate_qr_svg,
 )
-from clutchpulse.config import TelemetryConfig
 from clutchpulse.storage import Storage
 from clutchpulse.telemetry import BiometricEngine
-from clutchpulse.os_hooks import AutoSessionManager, create_window_provider
 
 
 class TestQRGenerator:
@@ -168,8 +167,8 @@ class TestHTTPHandlers:
 
     @pytest.mark.asyncio
     async def test_handle_status(self, mock_app_state: dict) -> None:
+
         from clutchpulse.server import handle_status
-        from aiohttp import web
 
         request = MagicMock()
         request.app = mock_app_state
@@ -205,8 +204,6 @@ class TestWebSocketHandler:
     @pytest.mark.asyncio
     async def test_websocket_lifecycle(self) -> None:
         # Test that websocket handler can be created
-        from clutchpulse.server import handle_websocket
-        from aiohttp import web
 
         # This is a basic smoke test - full WS testing needs aiohttp test client
         pass

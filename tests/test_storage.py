@@ -1,26 +1,19 @@
 """Tests for storage module - SQLite WAL persistence."""
 
-import csv
 import json
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from clutchpulse.config import GameProfile
+from clutchpulse.config import GameProfile, TelemetryConfig
 from clutchpulse.storage import Storage
 from clutchpulse.telemetry import (
     BiometricEngine,
     EventMarker,
     EventType,
-    KeyCode,
-    MouseButton,
-    RawClickEvent,
-    RawKeyEvent,
-    RawMouseEvent,
     TelemetryFrame,
 )
-from clutchpulse.config import TelemetryConfig
 
 
 @pytest.fixture
@@ -323,7 +316,6 @@ class TestExports:
 class TestConcurrency:
     def test_thread_safety(self, temp_db: Path) -> None:
         import threading
-        import time
 
         errors = []
 

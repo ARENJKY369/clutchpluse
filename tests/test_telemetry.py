@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+from clutchpulse.config import TelemetryConfig
 from clutchpulse.telemetry import (
     BiometricEngine,
     EventMarker,
@@ -17,7 +18,6 @@ from clutchpulse.telemetry import (
     WelfordState,
     clamp,
 )
-from clutchpulse.config import TelemetryConfig
 
 
 @pytest.fixture

@@ -9,7 +9,6 @@ from typing import Any, Final
 
 from .telemetry import EventMarker, EventType
 
-
 # ------------------------------------------------------------------
 # GSI Data Structures
 # ------------------------------------------------------------------

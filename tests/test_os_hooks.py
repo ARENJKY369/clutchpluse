@@ -17,8 +17,7 @@ from clutchpulse.os_hooks import (
     create_window_provider,
 )
 from clutchpulse.storage import Storage
-from clutchpulse.telemetry import BiometricEngine, EventType, KeyCode, MouseButton
-
+from clutchpulse.telemetry import BiometricEngine
 
 # Check if we're in a headless environment
 HEADLESS = sys.platform.startswith("linux") and "DISPLAY" not in os.environ
@@ -131,7 +130,7 @@ class TestInputObserver:
     def test_queue_bounded(self, engine: BiometricEngine) -> None:
         observer = InputObserver(max_events=10)
         # Don't call start() to avoid pynput import
-        for i in range(20):
+        for _i in range(20):
             observer._queue.append(MagicMock())
 
         events = observer.get_events()
@@ -139,7 +138,7 @@ class TestInputObserver:
 
     def test_clear_queue(self, engine: BiometricEngine) -> None:
         observer = InputObserver(max_events=100)
-        for i in range(50):
+        for _i in range(50):
             observer._queue.append(MagicMock())
         observer.clear()
         events = observer.get_events()

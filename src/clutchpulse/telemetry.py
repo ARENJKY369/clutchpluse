@@ -6,7 +6,6 @@ import math
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Final
 
 
 class EventType(Enum):
@@ -252,15 +251,14 @@ class BiometricEngine:
 
                 state.last_keydown_ms = now
                 state.is_held = True
-        else:
-            if state.is_held and state.last_keydown_ms is not None:
-                dwell = now - state.last_keydown_ms
-                if 0 < dwell < 5000:  # Sanity bound
-                    state.dwell_times.append(dwell)
-                    self._dwell_baseline.update(dwell)
+        elif state.is_held and state.last_keydown_ms is not None:
+            dwell = now - state.last_keydown_ms
+            if 0 < dwell < 5000:  # Sanity bound
+                state.dwell_times.append(dwell)
+                self._dwell_baseline.update(dwell)
 
-                state.last_keyup_ms = now
-                state.is_held = False
+            state.last_keyup_ms = now
+            state.is_held = False
 
         if event.key.is_movement:
             self._action_timestamps.append(now)
@@ -550,8 +548,7 @@ class BiometricEngine:
     def _compute_apm(self, now_ms: float) -> int:
         """Compute actions per minute from recent input events."""
         cutoff = now_ms - 60000  # Last 60 seconds
-        count = sum(1 for t in self._action_timestamps if t >= cutoff)
-        return count
+        return sum(1 for t in self._action_timestamps if t >= cutoff)
 
     def add_gsi_event(
         self, now_ms: float, event_type: str, data: dict

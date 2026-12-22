@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import json
 import sqlite3
 import threading
@@ -14,7 +13,6 @@ from typing import Final
 
 from .config import STORAGE, GameProfile
 from .telemetry import EventMarker, EventType, TelemetryFrame
-
 
 SCHEMA: Final[str] = """
 PRAGMA journal_mode = WAL;
